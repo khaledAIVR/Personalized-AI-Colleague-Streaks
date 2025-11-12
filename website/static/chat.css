@@ -292,3 +292,160 @@
     color:white;
     margin-right:5px;
 }
+
+/* Achievement Badge Styles */
+.achievement-badge {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    background-color: rgba(0, 128, 128, 0.9);
+    border-radius: 50%;
+    min-width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    line-height: 1;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    z-index: 10;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    animation: badgePulse 2s infinite;
+    text-align: center;
+    letter-spacing: -1.5px;
+    padding: 0;
+    margin: 0;
+    white-space: nowrap;
+}
+
+
+@keyframes badgePulse {
+    0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 2px 8px rgba(0, 128, 128, 0.3);
+    }
+    50% {
+        transform: scale(1.1);
+        box-shadow: 0 4px 12px rgba(0, 128, 128, 0.6);
+    }
+}
+
+.message-content img {
+    cursor: pointer;
+    transition: opacity 0.3s ease;
+}
+
+.message-content img:hover {
+    opacity: 0.9;
+}
+
+/* Achievement Modal Styles */
+.achievement-modal {
+    display: none;
+    position: fixed;
+    z-index: 2000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.7);
+    animation: fadeIn 0.3s;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.modal-content {
+    background-color: #1f2127;
+    margin: 15% auto;
+    padding: 20px;
+    border: 2px solid rgba(0, 128, 128, 0.5);
+    border-radius: 10px;
+    width: 90%;
+    max-width: 400px;
+    color: white;
+    box-shadow: 0 4px 20px rgba(0, 128, 128, 0.5);
+    animation: slideDown 0.3s;
+}
+
+@keyframes slideDown {
+    from {
+        transform: translateY(-50px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.close-modal {
+    color: #aaa;
+    float: right;
+    font-size: 28px;
+    font-weight: bold;
+    cursor: pointer;
+    line-height: 20px;
+}
+
+.close-modal:hover,
+.close-modal:focus {
+    color: #fff;
+}
+
+.modal-content h3 {
+    margin-top: 0;
+    color: #61dafb;
+    text-align: center;
+}
+
+.modal-content p {
+    text-align: center;
+    margin: 15px 0;
+}
+
+.diamond-options {
+    display: flex;
+    justify-content: space-around;
+    margin-top: 20px;
+    gap: 15px;
+}
+
+.diamond-btn {
+    flex: 1;
+    background-color: #363b49;
+    border: 2px solid rgba(0, 128, 128, 0.5);
+    border-radius: 8px;
+    padding: 15px;
+    color: white;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    transition: all 0.3s ease;
+}
+
+.diamond-btn:hover {
+    background-color: rgba(0, 128, 128, 0.3);
+    border-color: rgba(0, 128, 128, 0.9);
+    transform: scale(1.05);
+}
+
+.diamond-emoji {
+    font-size: 32px;
+}
+
+.diamond-btn span:not(.diamond-emoji) {
+    font-size: 14px;
+}
+
+.achievement-badges {
+    margin-top: 5px;
+}

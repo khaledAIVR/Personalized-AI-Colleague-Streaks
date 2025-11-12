@@ -16,7 +16,7 @@
     <div class="chat" id="chat" room-id="{{ room.id }}">
         <ul id="chat-messages">
             {% for message in message_history %}
-            <li class="{% if message.user == current_user %}current-user{% else %}other-user{% endif %}">
+            <li class="{% if message.user == current_user %}current-user{% else %}other-user{% endif %}" data-message-id="{{ message.id }}">
                 <div class="user-profile">
                     <a style="text-decoration:none;" href="{{ url_for('views.view_profile', user_id=message.user.id) }}"><img src="{% if message.user.img %}{{ message.user.img }}{% else %}https://cdn.pixabay.com/photo/2018/11/13/21/43/avatar-3814049_1280.png{% endif %}" alt="Profile Image"></a>
                 </div>
@@ -26,8 +26,9 @@
                     {% set content = message.data[1:-1] %}
                         <span style="font-size: small; word-break: break-all;" id="message-embed">{{ content | safe }}</span>
                     {% else %}
-                        <span style="font-size: small; word-break: break-all;">{{ message.data | safe }}</span>
+                        <span style="font-size: small; word-break: break-all;" class="message-text">{{ message.data | safe }}</span>
                     {% endif %}
+                    <div class="achievement-badges" data-message-id="{{ message.id }}"></div>
                 </div>
                 <span class="timestamp">{{ message.timestamp.strftime("%H:%M") }}</span>
             </li>
@@ -76,11 +77,48 @@
         {% endfor %}
     </ul>
 </div>
+
+<!-- Diamond Selection Modal -->
+<div id="diamond-modal" class="achievement-modal">
+    <div class="modal-content">
+        <span class="close-modal">&times;</span>
+        <h3>Mark as Daily Achievement</h3>
+        <p>Choose diamond type:</p>
+        <div class="diamond-options">
+            <button class="diamond-btn" data-type="single">
+                <span class="diamond-emoji">💎</span>
+                <span>Single Diamond</span>
+            </button>
+            <button class="diamond-btn" data-type="double">
+                <span class="diamond-emoji">💎💎</span>
+                <span>Double Diamond</span>
+            </button>
+        </div>
+    </div>
+</div>
+
 <script type="text/javascript" src="{{ url_for('static', filename='chat.js') }}"></script>
 <script>
     window.onload = function() {
         var chatContainer = document.getElementById("chat");
         chatContainer.scrollTop = chatContainer.scrollHeight;
+        
+        // Load achievements for existing messages after a short delay to ensure functions are loaded
+        setTimeout(function() {
+            if (typeof loadAchievementsForMessage === 'function') {
+                var messageItems = document.querySelectorAll('li[data-message-id]');
+                messageItems.forEach(function(item) {
+                    var messageId = item.getAttribute('data-message-id');
+                    if (messageId) {
+                        loadAchievementsForMessage(messageId);
+                    }
+                });
+            }
+            // Attach image click handlers for existing messages
+            if (typeof attachImageClickHandlers === 'function') {
+                attachImageClickHandlers();
+            }
+        }, 500);
     };
 </script>
 {% endblock %}

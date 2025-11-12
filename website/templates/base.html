@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='dash.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='chat.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='settings.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/2.3.3/purify.min.js"></script>
     <script src="https://cdn.socket.io/4.6.0/socket.io.min.js" integrity="sha384-c79GN5VsunZvi+Q/WObgk2in0CbZsHnjEqvFxC5DxHn9lTfNce2WW6h2pH6u/kF+" crossorigin="anonymous"></script>
     <script src="https://kit.fontawesome.com/3a95edba20.js" crossorigin="anonymous"></script>
@@ -17,7 +18,7 @@
         font-src 'self' https://ka-f.fontawesome.com;
         script-src 'self' https://cdnjs.cloudflare.com https://cdn.socket.io https://code.jquery.com https://cdn.jsdelivr.net https://stackpath.bootstrapcdn.com 'unsafe-inline';
         style-src 'self' https://stackpath.bootstrapcdn.com https://cdn.jsdelivr.net 'unsafe-inline';
-        img-src 'self' https://i.ibb.co/ https://media.giphy.com/ https://*.giphy.com/ https://*.imgbb.com/ https://*.imgur.com https://*.unsplash.com https://*.pixabay.com;">
+        img-src 'self' https://i.ibb.co/ https://media.giphy.com/ https://*.giphy.com/ https://*.imgbb.com/ https://*.imgur.com https://*.unsplash.com https://*.pixabay.com https://via.placeholder.com https://*.placeholder.com;">
         
     <title>{% block title %}The Chat{% endblock %}</title>
 </head>
@@ -32,6 +33,7 @@
                     <li class="nav-item"><a class="nav-link" id="home" href="/">Home</a></li>
                     <li class="nav-item"><a class="nav-link" id="login" href="/login">Login</a></li>
                 {% else %}
+                    <li class="nav-item"><a class="nav-link" id="home" href="/home">Home</a></li>
                     <li class="nav-item"><a class="nav-link" id="dashboard" href="/dashboard">Dash</a></li>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="roomsDropdown" role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
@@ -44,6 +46,7 @@
                     </li>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle username-field" href="#" id="profileDropdown" role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                            <img src="{{ url_for('static', filename='images/user_avatar.png') }}" alt="Avatar" class="user-avatar">
                             {{ user.username }}
                         </a>
                         <div class="dropdown-menu dropdown-menu-end" aria-labelledby="profileDropdown">

@@ -1,6 +1,6 @@
 from . import db
 from flask_login import UserMixin
-from datetime import datetime
+from datetime import datetime, date
 import uuid
 
 def generate_uuid():
@@ -35,6 +35,7 @@ class Message(db.Model):
     room_id = db.Column(db.String(36), db.ForeignKey('room.id')) # Room ID of message
     timestamp = db.Column(db.DateTime, default=datetime.utcnow)
     user = db.relationship('User', back_populates='messages')
+    achievements = db.relationship('ImageAchievement', back_populates='message', cascade='all, delete-orphan')
 
 class User(db.Model, UserMixin):
     id = db.Column(db.String(36), default=generate_uuid, primary_key=True)
@@ -49,7 +50,23 @@ class User(db.Model, UserMixin):
     random_search_enabled = db.Column(db.Boolean, default=True)
     img = db.Column(db.String(350)) # img of user
     gender = db.Column(db.String(30)) # Gender
+    diamonds = db.Column(db.Integer, default=0) # Total diamonds earned
+    last_diamond_milestone = db.Column(db.Integer, default=0) # Last milestone reached (to prevent duplicate rewards)
+    challenge_image_url = db.Column(db.String(350)) # URL of generated challenge image
+    challenge_motivational_text = db.Column(db.String(500)) # LLM-generated motivational text
+    current_challenge_text = db.Column(db.String(100)) # Which challenge was used (for tracking)
     rooms = db.relationship('Room', secondary=user_room_association, back_populates='users')
     admin_rooms = db.relationship('Room', secondary=admin_rooms_association, back_populates='admins')
     messages = db.relationship('Message', back_populates='user')
+    achievements = db.relationship('ImageAchievement', back_populates='user')
+
+class ImageAchievement(db.Model):
+    id = db.Column(db.String(36), default=generate_uuid, primary_key=True)
+    message_id = db.Column(db.String(36), db.ForeignKey('message.id'), nullable=False)
+    user_id = db.Column(db.String(36), db.ForeignKey('user.id'), nullable=False)
+    achievement_type = db.Column(db.String(10), nullable=False) # 'single' or 'double'
+    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+    date = db.Column(db.Date, default=date.today)
+    message = db.relationship('Message', back_populates='achievements')
+    user = db.relationship('User', back_populates='achievements')
 

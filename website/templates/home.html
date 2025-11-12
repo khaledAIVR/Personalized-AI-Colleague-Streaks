@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Home | Streak{% endblock %}
+{% block content %}
+<div class="home-container">
+    <div class="streak-section">
+        <h1 class="streak-title">Your Streak</h1>
+        <div class="streak-count">
+            <span class="streak-number">{{ streak }}</span>
+            <span class="streak-label">days</span>
+        </div>
+        
+        <div class="progress-bar-container">
+            <div class="progress-bar-wrapper">
+                <div class="progress-bar" style="width: {{ (streak / 30 * 100) if streak <= 30 else 100 }}%;"></div>
+                <div class="checkpoints-container">
+                    {% for checkpoint in checkpoints %}
+                        {% if checkpoint.day < 30 %}
+                        <div class="checkpoint-marker" style="left: {{ (checkpoint.day / 30 * 100) }}%;">
+                            <div class="checkpoint-day">{{ checkpoint.day }}</div>
+                            <div class="checkpoint-diamond {% if checkpoint.reached %}reached{% endif %} {% if checkpoint.unlocked %}unlocked{% endif %}">
+                                <i class="fas fa-gem"></i>
+                                <span class="diamond-amount">+{{ checkpoint.diamonds }}</span>
+                            </div>
+                        </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+                {% for checkpoint in checkpoints %}
+                    {% if checkpoint.day == 30 %}
+                    <div class="streak-end-marker {% if checkpoint.reached %}reached{% endif %} {% if checkpoint.unlocked %}unlocked{% endif %}">
+                        <div class="end-label">END</div>
+                        <div class="end-day">30</div>
+                        <div class="end-diamond">
+                            <i class="fas fa-gem"></i>
+                            <span class="end-diamond-amount">+{{ checkpoint.diamonds }}</span>
+                        </div>
+                    </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+            <div class="progress-bar-labels">
+                <span class="progress-start">0</span>
+                <span class="progress-end"></span>
+            </div>
+        </div>
+        
+        <div class="diamonds-total">
+            <i class="fas fa-gem"></i>
+            <span>Total Diamonds: {{ total_diamonds }}</span>
+        </div>
+    </div>
+    
+    <div class="image-section">
+        {% if challenge_image_url %}
+        <img src="{{ challenge_image_url }}" alt="Challenge Exercise" class="stretch-image">
+        {% else %}
+        <img src="{{ url_for('static', filename='images/ME_MEDITATING.png') }}" alt="Stretch Exercise" class="stretch-image">
+        {% endif %}
+    </div>
+    
+    <div class="button-section">
+        {% if first_room %}
+        <a href="{{ url_for('views.chat', room_id=first_room.id) }}" class="stretch-button">
+            <span>{% if challenge_motivational_text %}{{ challenge_motivational_text }}{% else %}10 min for inner peace{% endif %}</span>
+        </a>
+        {% else %}
+        <a href="{{ url_for('views.dashboard') }}" class="stretch-button">
+            <span>{% if challenge_motivational_text %}{{ challenge_motivational_text }}{% else %}10 min for inner peace{% endif %}</span>
+        </a>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+

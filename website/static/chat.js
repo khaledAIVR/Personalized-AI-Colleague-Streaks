@@ -130,10 +130,14 @@ socket.on('message', function(data) {
     var id = data.id
     var time_sent = data.time_sent;
     var img = data.img;
+    var message_id = data.message_id || null;
     var usr = user + "{{ }}";
     var li = document.createElement("li");
     li.classList.add(user.toLowerCase());
     li.classList.add('other-user');  // Add a class for styling initial messages differently
+    if (message_id) {
+        li.setAttribute('data-message-id', message_id);
+    }
     var text = document.createTextNode(usr);
     li.appendChild(text);
     li.innerHTML = `<div class="user-profile">
@@ -141,15 +145,24 @@ socket.on('message', function(data) {
                     </div>
                     <div class="message-content">
                         <span id="username" style="font-size: small; font-weight: bold;"><a style="text-decoration:none; color:white;" href="/view_profile/${id}">${user}</a> </span>
-                        <span style="font-size: small; word-break: break-all;">${nasa_msg}</span>
+                        <span style="font-size: small; word-break: break-all;" class="message-text">${nasa_msg}</span>
+                        <div class="achievement-badges" data-message-id="${message_id || ''}"></div>
                     </div>
                     <span class="timestamp">${time_sent}</span>`;
 
     var chatContainer = document.getElementById("chat");
     var isUserNearBottom = chatContainer.scrollHeight - chatContainer.clientHeight <= chatContainer.scrollTop + 1;
     document.getElementById("chat-messages").appendChild(li);
+    
+    // Load achievements for the new message if message_id exists
+    if (message_id) {
+        setTimeout(function() {
+            loadAchievementsForMessage(message_id);
+            attachImageClickHandlers();
+        }, 100);
+    }
+    
     if (isUserNearBottom) {
-        setScrollToBottom();
         chatContainer.scrollTop = chatContainer.scrollHeight;
     }
 });
@@ -175,3 +188,231 @@ function keyCheck(event) {
         }
     }
 }
+
+////////////////////Achievement Features/////////////////////
+var currentMessageId = null;
+
+// Attach click handlers to images in messages
+function attachImageClickHandlers() {
+    var messageImages = document.querySelectorAll('.message-content img');
+    messageImages.forEach(function(img) {
+        if (!img.hasAttribute('data-achievement-handler')) {
+            img.setAttribute('data-achievement-handler', 'true');
+            img.style.cursor = 'pointer';
+            img.addEventListener('click', function(e) {
+                e.stopPropagation();
+                var messageContent = img.closest('.message-content');
+                if (messageContent) {
+                    var messageItem = messageContent.closest('li[data-message-id]');
+                    if (messageItem) {
+                        var messageId = messageItem.getAttribute('data-message-id');
+                        console.log('Image clicked, message_id:', messageId);
+                        if (messageId) {
+                            showDiamondModal(messageId);
+                        } else {
+                            console.error('No message_id found for clicked image');
+                        }
+                    } else {
+                        console.error('No message item found for clicked image');
+                    }
+                } else {
+                    console.error('No message-content found for clicked image');
+                }
+            });
+        }
+    });
+}
+
+// Show diamond selection modal
+function showDiamondModal(messageId) {
+    currentMessageId = messageId;
+    console.log('Setting currentMessageId to:', messageId);
+    var modal = document.getElementById('diamond-modal');
+    if (modal) {
+        modal.style.display = 'block';
+    } else {
+        console.error('Diamond modal not found');
+    }
+}
+
+// Close modal
+function closeDiamondModal() {
+    var modal = document.getElementById('diamond-modal');
+    if (modal) {
+        modal.style.display = 'none';
+    }
+    currentMessageId = null;
+}
+
+// Handle diamond selection
+function selectDiamond(type) {
+    if (!currentMessageId) {
+        console.error('No currentMessageId set');
+        return;
+    }
+    
+    console.log('Marking achievement for message:', currentMessageId, 'type:', type);
+    
+    // Mark achievement (no daily limit check)
+    fetch('/mark_achievement', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            message_id: currentMessageId,
+            achievement_type: type
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        console.log('Achievement response:', data);
+        if (data.success) {
+            // Reload achievements for this specific message
+            setTimeout(function() {
+                loadAchievementsForMessage(currentMessageId);
+            }, 100);
+            closeDiamondModal();
+        } else {
+            alert('Error: ' + (data.error || 'Failed to mark achievement'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Failed to mark achievement');
+    });
+}
+
+// Load achievements for a message
+function loadAchievementsForMessage(messageId) {
+    if (!messageId) return;
+    
+    fetch(`/get_achievements/${messageId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.achievements) {
+                displayAchievements(messageId, data.achievements);
+            }
+        })
+        .catch(error => {
+            console.error('Error loading achievements:', error);
+        });
+}
+
+// Display achievements on images
+function displayAchievements(messageId, achievements) {
+    var badgeContainer = document.querySelector(`.achievement-badges[data-message-id="${messageId}"]`);
+    if (!badgeContainer) return;
+    
+    // Find images in the message
+    var messageItem = badgeContainer.closest('li[data-message-id]');
+    if (!messageItem) return;
+    
+    var images = messageItem.querySelectorAll('.message-content img');
+    if (images.length === 0) return;
+    
+    // Remove all existing badges first
+    images.forEach(function(img) {
+        var wrapper = img.parentElement;
+        if (wrapper && wrapper.classList.contains('image-wrapper')) {
+            var existingBadge = wrapper.querySelector('.achievement-badge');
+            if (existingBadge) {
+                existingBadge.remove();
+            }
+        }
+    });
+    
+    if (achievements.length === 0) return;
+    
+    // Group achievements by type - prioritize double diamonds
+    var hasDouble = false;
+    var hasSingle = false;
+    achievements.forEach(function(achievement) {
+        if (achievement.achievement_type === 'double') {
+            hasDouble = true;
+        } else if (achievement.achievement_type === 'single') {
+            hasSingle = true;
+        }
+    });
+    
+    // Display badges on each image
+    images.forEach(function(img) {
+        // Check if image is already wrapped
+        var wrapper = img.parentElement;
+        if (!wrapper || !wrapper.classList.contains('image-wrapper')) {
+            // Create wrapper if it doesn't exist
+            wrapper = document.createElement('div');
+            wrapper.className = 'image-wrapper';
+            wrapper.style.position = 'relative';
+            wrapper.style.display = 'inline-block';
+            img.parentNode.insertBefore(wrapper, img);
+            wrapper.appendChild(img);
+        }
+        
+        // Create badge
+        var badge = document.createElement('div');
+        badge.className = 'achievement-badge';
+        var badgeText = '';
+        if (hasDouble) {
+            badgeText = '💎💎';
+            badge.style.width = '34px';
+            badge.style.fontSize = '10px';
+            badge.style.letterSpacing = '-1px';
+        } else if (hasSingle) {
+            badgeText = '💎';
+            badge.style.width = '30px';
+            badge.style.fontSize = '12px';
+        }
+        badge.textContent = badgeText;
+        badge.title = `${achievements.length} achievement(s)`;
+        wrapper.appendChild(badge);
+    });
+}
+
+// Socket listener for achievement updates
+socket.on('achievement_update', function(data) {
+    if (data.message_id) {
+        loadAchievementsForMessage(data.message_id);
+    }
+});
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    // Attach image click handlers
+    attachImageClickHandlers();
+    
+    // Modal close handlers
+    var modal = document.getElementById('diamond-modal');
+    if (modal) {
+        var closeBtn = modal.querySelector('.close-modal');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', closeDiamondModal);
+        }
+        
+        // Close on outside click
+        window.addEventListener('click', function(event) {
+            if (event.target === modal) {
+                closeDiamondModal();
+            }
+        });
+        
+        // Diamond button handlers
+        var diamondBtns = modal.querySelectorAll('.diamond-btn');
+        diamondBtns.forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var type = btn.getAttribute('data-type');
+                selectDiamond(type);
+            });
+        });
+    }
+    
+    // Re-attach handlers when new messages arrive
+    var observer = new MutationObserver(function(mutations) {
+        attachImageClickHandlers();
+    });
+    
+    var chatMessages = document.getElementById('chat-messages');
+    if (chatMessages) {
+        observer.observe(chatMessages, { childList: true, subtree: true });
+    }
+});

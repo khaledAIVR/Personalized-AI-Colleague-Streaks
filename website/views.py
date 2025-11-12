@@ -1,9 +1,9 @@
 from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify, session, json, current_app
 from flask_login import login_required, current_user
 from flask_socketio import join_room, leave_room, emit
-from datetime import datetime, timedelta
-from .functions import create_room, get_rooms_count, get_public_rooms, invite_code, calculate_age, upload_to_imgbb, is_valid_image, smiley_list, add_admins, get_admins, remove_admin, handle_command
-from .models import Room, User, Message
+from datetime import datetime, timedelta, date
+from .functions import create_room, get_rooms_count, get_public_rooms, invite_code, calculate_age, upload_to_imgbb, is_valid_image, smiley_list, add_admins, get_admins, remove_admin, handle_command, calculate_streak, calculate_diamond_reward, get_diamond_amount_for_milestone
+from .models import Room, User, Message, ImageAchievement
 from . import db, socketio
 from better_profanity import profanity
 import requests, bleach, os, time
@@ -64,7 +64,7 @@ def handle_new_message(data):
                 img = "https://cdn.pixabay.com/photo/2018/11/13/21/43/avatar-3814049_1280.png"
             else:
                 img = current_user.img
-            emit('message', {'msg': message, 'user': user.nickname, 'id': user.id, 'time_sent': time_sent, 'img': img}, room=room_id)  # Newly added 'time_sent' field to the output
+            emit('message', {'msg': message, 'user': user.nickname, 'id': user.id, 'time_sent': time_sent, 'img': img, 'message_id': db_message.id}, room=room_id)  # Newly added 'time_sent' field to the output
     else:
         print("Error sending message")
 
@@ -76,6 +76,73 @@ def index():
     else:
         return render_template('index.html', user=current_user)
     
+@views.route('/home')
+@login_required
+def home():
+    # Calculate current streak
+    streak = calculate_streak(current_user.id)
+    
+    # Get first room user joined (first room in user's rooms list)
+    first_room = None
+    if current_user.rooms:
+        first_room = current_user.rooms[0]  # Get first room
+    
+    # Check milestones and award diamonds
+    milestones = [5, 10, 15, 20, 25, 30]
+    checkpoints = []
+    total_diamonds_awarded = 0
+    
+    # Initialize last_milestone if not set
+    if current_user.last_diamond_milestone is None:
+        current_user.last_diamond_milestone = 0
+    
+    # Track the highest milestone to award
+    highest_milestone_reached = 0
+    for milestone_day in milestones:
+        diamond_amount = get_diamond_amount_for_milestone(milestone_day)
+        is_reached = streak >= milestone_day
+        is_unlocked = current_user.last_diamond_milestone >= milestone_day
+        
+        checkpoints.append({
+            'day': milestone_day,
+            'diamonds': diamond_amount,
+            'reached': is_reached,
+            'unlocked': is_unlocked
+        })
+        
+        # Track the highest reached milestone
+        if is_reached and milestone_day > highest_milestone_reached:
+            highest_milestone_reached = milestone_day
+    
+    # Award diamonds for all milestones up to the highest reached milestone
+    # that haven't been unlocked yet
+    if highest_milestone_reached > current_user.last_diamond_milestone:
+        for milestone_day in milestones:
+            if milestone_day > current_user.last_diamond_milestone and milestone_day <= highest_milestone_reached:
+                diamond_amount = get_diamond_amount_for_milestone(milestone_day)
+                current_user.diamonds += diamond_amount
+                total_diamonds_awarded += diamond_amount
+        # Update last milestone to the highest reached milestone
+        current_user.last_diamond_milestone = highest_milestone_reached
+    
+    # Commit diamond awards if any
+    if total_diamonds_awarded > 0:
+        db.session.commit()
+        flash(f'💎 You earned {total_diamonds_awarded} diamonds! Keep up the streak!', category='success')
+    
+    # Get challenge data if available
+    challenge_image_url = current_user.challenge_image_url if current_user.challenge_image_url else None
+    challenge_motivational_text = current_user.challenge_motivational_text if current_user.challenge_motivational_text else None
+    
+    return render_template('home.html', 
+                         user=current_user, 
+                         streak=streak, 
+                         checkpoints=checkpoints,
+                         first_room=first_room,
+                         total_diamonds=current_user.diamonds,
+                         challenge_image_url=challenge_image_url,
+                         challenge_motivational_text=challenge_motivational_text)
+
 @views.route('/dashboard')
 @login_required
 def dashboard():
@@ -199,6 +266,111 @@ def chat(room_id):
         flash(f'You have not joined this room!', category='error')
         return redirect(url_for('views.index'))
 
+@views.route('/mark_achievement', methods=['POST'])
+@login_required
+def mark_achievement():
+    try:
+        data = request.get_json()
+        message_id = data.get('message_id')
+        achievement_type = data.get('achievement_type')  # 'single' or 'double'
+        
+        if not message_id or not achievement_type:
+            return jsonify({'error': 'Missing required fields'}), 400
+        
+        if achievement_type not in ['single', 'double']:
+            return jsonify({'error': 'Invalid achievement type'}), 400
+        
+        # Check if user already has an achievement on this specific message
+        existing_achievement = ImageAchievement.query.filter_by(
+            user_id=current_user.id,
+            message_id=message_id
+        ).first()
+        
+        if existing_achievement:
+            # Update existing achievement on this message
+            existing_achievement.achievement_type = achievement_type
+            existing_achievement.timestamp = datetime.utcnow()
+            print(f"Updating achievement {existing_achievement.id} for user {current_user.id} on message {message_id} to {achievement_type}")
+        else:
+            # Create new achievement (allow multiple achievements per day, just not on same message)
+            today = date.today()
+            new_achievement = ImageAchievement(
+                message_id=message_id,
+                user_id=current_user.id,
+                achievement_type=achievement_type,
+                date=today
+            )
+            db.session.add(new_achievement)
+            print(f"Creating new achievement for user {current_user.id} on message {message_id} with type {achievement_type}")
+        
+        db.session.commit()
+        print(f"Achievement saved successfully for message {message_id}")
+        
+        # Get message to find room_id for broadcasting
+        message = Message.query.get(message_id)
+        if message:
+            # Broadcast achievement update to room
+            achievement_data = {
+                'message_id': message_id,
+                'user_id': current_user.id,
+                'user_nickname': current_user.nickname,
+                'achievement_type': achievement_type,
+                'timestamp': datetime.utcnow().isoformat()
+            }
+            socketio.emit('achievement_update', achievement_data, room=message.room_id)
+        
+        return jsonify({'success': True, 'message': 'Achievement marked successfully'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+@views.route('/get_achievements/<string:message_id>', methods=['GET'])
+@login_required
+def get_achievements(message_id):
+    try:
+        # Get all achievements for this message
+        achievements = ImageAchievement.query.filter_by(message_id=message_id).all()
+        achievement_list = []
+        for achievement in achievements:
+            achievement_list.append({
+                'id': achievement.id,
+                'user_id': achievement.user_id,
+                'user_nickname': achievement.user.nickname,
+                'achievement_type': achievement.achievement_type,
+                'timestamp': achievement.timestamp.isoformat()
+            })
+        # Also include current user's achievement status for this message
+        current_user_achievement = ImageAchievement.query.filter_by(
+            user_id=current_user.id,
+            message_id=message_id
+        ).first()
+        return jsonify({
+            'achievements': achievement_list,
+            'current_user_achievement': {
+                'type': current_user_achievement.achievement_type if current_user_achievement else None,
+                'exists': current_user_achievement is not None
+            } if current_user_achievement else {'type': None, 'exists': False}
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@views.route('/check_daily_limit', methods=['GET'])
+@login_required
+def check_daily_limit():
+    try:
+        today = date.today()
+        existing_achievement = ImageAchievement.query.filter_by(
+            user_id=current_user.id,
+            date=today
+        ).first()
+        
+        return jsonify({
+            'has_achievement_today': existing_achievement is not None,
+            'existing_message_id': existing_achievement.message_id if existing_achievement else None
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @views.route('/join', methods=['GET', 'POST'])
 @login_required
 def join():
@@ -235,7 +407,7 @@ def view_profile(user_id):
 @views.route('/get_gifs/<string:search_term>')
 def get_gifs(search_term):
     try:
-        with open('chatapp/config.json', 'r') as config_file:
+        with open('config.json', 'r') as config_file:
             config = json.load(config_file)
         key = config["GIPHY_API_KEY"]
         link = f'https://api.giphy.com/v1/gifs/search?api_key={key}&q={search_term}&limit=25'

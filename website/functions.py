@@ -1,8 +1,8 @@
 from faker import Faker
 import random, requests, json, string, secrets
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from . import db
-from .models import Room, User
+from .models import Room, User, ImageAchievement
 from PIL import Image
 
 def smiley_list():
@@ -37,7 +37,7 @@ def calculate_age(date_of_birth):
 
 
 def upload_to_imgbb(file_path):
-    with open('chatapp/config.json', 'r') as config_file:
+    with open('config.json', 'r') as config_file:
         config = json.load(config_file)
     imgbb_api_key = config['IMGBB_KEY']
     endpoint = "https://api.imgbb.com/1/upload"
@@ -146,3 +146,82 @@ def handle_command(command, room):
         else:
             response_message = "There are no admins in the room."
         return response_message
+
+#########################streak and diamond functions###########################
+def calculate_streak(user_id):
+    """
+    Calculate the current streak based on ImageAchievement dates.
+    Returns the number of consecutive days from today backwards.
+    """
+    today = date.today()
+    achievements = ImageAchievement.query.filter_by(user_id=user_id).all()
+    
+    if not achievements:
+        return 0
+    
+    # Get unique dates from achievements
+    achievement_dates = set([achievement.date for achievement in achievements])
+    
+    # Determine starting date for streak calculation
+    # Streak is valid if achievement exists today or yesterday
+    if today in achievement_dates:
+        # Today has an achievement, start counting from today
+        current_date = today
+    elif (today - timedelta(days=1)) in achievement_dates:
+        # Yesterday has an achievement, but not today - streak is still valid
+        # Count from yesterday backwards
+        current_date = today - timedelta(days=1)
+    else:
+        # No achievement today or yesterday, streak is broken
+        return 0
+    
+    # Count consecutive days backwards
+    streak = 0
+    while current_date in achievement_dates:
+        streak += 1
+        current_date = current_date - timedelta(days=1)
+        # Limit to reasonable number to prevent infinite loop
+        if streak > 365:
+            break
+    
+    return streak
+
+def calculate_diamond_reward(streak_days):
+    """
+    Calculate diamond reward based on milestone reached.
+    Returns: (milestone_day, diamond_amount) or (0, 0) if no milestone
+    Milestones: 5→10, 10→15, 15→25, 20→40, 25→70, 30→100
+    """
+    milestones = {
+        5: 10,
+        10: 15,
+        15: 25,
+        20: 40,
+        25: 70,
+        30: 100
+    }
+    
+    # Find the highest milestone reached
+    reached_milestone = 0
+    for milestone_day in sorted(milestones.keys(), reverse=True):
+        if streak_days >= milestone_day:
+            reached_milestone = milestone_day
+            break
+    
+    if reached_milestone > 0:
+        return reached_milestone, milestones[reached_milestone]
+    return 0, 0
+
+def get_diamond_amount_for_milestone(milestone_day):
+    """
+    Get the diamond amount for a specific milestone day.
+    """
+    milestones = {
+        5: 10,
+        10: 15,
+        15: 25,
+        20: 40,
+        25: 70,
+        30: 100
+    }
+    return milestones.get(milestone_day, 0)
